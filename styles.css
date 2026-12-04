@@ -130,3 +130,50 @@ input[name="is_injured"]{accent-color:var(--red)}
 .notification-contact-email{text-align:right;font-weight:800}
 .notification-contact-email a{color:var(--brand);text-decoration:none}
 .notification-contact-email a:hover{text-decoration:underline}
+
+
+/* Laboratorio de cobranzas · entorno aislado */
+.lab-safety-banner{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid #b9e5c8;border-radius:18px;background:#eefaf2;margin-bottom:18px}
+.lab-safety-banner>div:nth-child(2){flex:1}
+.lab-safety-banner strong{display:block;font-size:13px;letter-spacing:.04em;color:#0c7330}
+.lab-safety-banner div div{font-size:12px;color:#365845;margin-top:4px;line-height:1.45}
+.lab-safety-icon{font-size:28px}
+.lab-grid{align-items:start}
+.lab-flow{display:grid;gap:7px;margin-top:14px}
+.lab-flow-step{display:flex;align-items:center;gap:12px;padding:12px 13px;border:1px solid var(--line);border-radius:13px;background:#fff}
+.lab-flow-step>span{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;font-size:12px;font-weight:900}
+.lab-flow-step strong{display:block;font-size:13px}
+.lab-flow-step small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.lab-flow-arrow{text-align:center;color:var(--muted);font-weight:900}
+.lab-action-stack{flex-direction:column;align-items:stretch}
+.lab-action-stack .btn{width:100%}
+.lab-event-list{display:grid;gap:9px;max-height:420px;overflow:auto}
+.lab-event{display:grid;grid-template-columns:10px 1fr;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.lab-event-dot{width:9px;height:9px;border-radius:50%;background:#888;margin-top:4px}
+.lab-event.debt .lab-event-dot{background:var(--red)}
+.lab-event.payment .lab-event-dot{background:var(--green)}
+.lab-event.info .lab-event-dot{background:var(--brand)}
+.lab-event strong{display:block;font-size:12px;line-height:1.4}
+.lab-event small{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.lab-receipt-list{display:grid;gap:8px;margin-top:15px}
+.lab-receipt-row{width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;cursor:pointer}
+.lab-receipt-row div{display:grid;gap:2px}
+.lab-receipt-row span{font-size:10px;color:var(--muted)}
+.lab-receipt{padding:6px}
+.lab-receipt-brand{font-weight:900;letter-spacing:.05em;color:var(--brand);font-size:13px}
+.lab-receipt-title{font-size:23px;font-weight:900;margin-top:5px}
+.lab-test-stamp,.lab-email-ribbon{display:inline-block;margin:12px 0;padding:7px 9px;border-radius:8px;background:#fff1b8;color:#7b5900;border:1px solid #ebcf66;font-size:10px;font-weight:900;letter-spacing:.04em}
+.lab-receipt-grid{display:grid;grid-template-columns:1fr 1.3fr;gap:0;margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lab-receipt-grid span,.lab-receipt-grid strong{padding:10px 12px;border-bottom:1px solid var(--line)}
+.lab-receipt-grid span:nth-last-child(-n+2),.lab-receipt-grid strong:nth-last-child(-n+2){border-bottom:0}
+.lab-receipt-grid span{background:#f7f7f8;color:var(--muted);font-size:11px}
+.lab-receipt-grid strong{font-size:12px}
+.lab-email-body{margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.lab-production-note{border-style:dashed;background:#fafafa}
+.lab-production-note p{margin:6px 0 0;color:var(--muted);line-height:1.5}
+@media(max-width:760px){
+  .lab-safety-banner{align-items:flex-start;flex-wrap:wrap}
+  .lab-receipt-grid{grid-template-columns:1fr}
+  .lab-receipt-grid span{border-bottom:0;padding-bottom:2px}
+  .lab-receipt-grid strong{padding-top:3px}
+}
