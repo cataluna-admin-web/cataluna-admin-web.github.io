@@ -3,7 +3,7 @@ import Chart from 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/auto/+esm';
 import * as XLSX from 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm';
 import { createRegistration2027Module } from './registration-2027.js?v=20261022-excel-metrics';
 import { createControlPanelModule } from './control-panel.js?v=20261015-1';
-import { createBillingLabModule } from './billing-lab.js?v=20261204-3';
+import { createBillingLabModule } from './billing-lab.js?v=20261204-4';
 
 const SUPABASE_URL = 'https://vhemodjxrtjahnpplsyp.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wIPCLQsZsHeJW1aNpEOabw_JMxkYzLM';
