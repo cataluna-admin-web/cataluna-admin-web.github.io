@@ -30,7 +30,7 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
     s.events=s.events.slice(0,30);
   }
 
-  function validEmail(v){return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(v||''));}
+  function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v||''));}
 
   async function prepareMail(s,kind,receipt=null){
     if(!validEmail(s.testEmail)){toast('Cargá un email de prueba válido.','error');return;}
