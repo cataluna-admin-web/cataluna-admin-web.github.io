@@ -1,4 +1,4 @@
-export function createBillingLabModule({content,$,esc,toast,money,openModal,closeModal}){
+export function createBillingLabModule({supabase,content,$,esc,toast,money,openModal,closeModal}){
   const KEY='cataluna_billing_lab_v1';
 
   const defaults=()=>({
@@ -32,37 +32,52 @@ export function createBillingLabModule({content,$,esc,toast,money,openModal,clos
 
   function validEmail(v){return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(v||''));}
 
-  function prepareMail(s,kind,receipt=null){
+  async function prepareMail(s,kind,receipt=null){
     if(!validEmail(s.testEmail)){toast('Cargá un email de prueba válido.','error');return;}
-    const subject=kind==='debt'?'Cataluña · Aviso de deuda de prueba':'Cataluña · Comprobante de pago de prueba';
-    const lines=kind==='debt'
-      ?[
-        'ASOCIACIÓN DEPORTIVA CATALUÑA',
-        'AVISO DE DEUDA · MODO PRUEBA',
-        '',
-        'Jugador: '+s.player,
-        'DNI: '+s.dni,
-        'Concepto: '+s.concept,
-        'Deuda total: '+money(s.debt),
-        'Estado: '+(s.enabled?'HABILITADO':'NO HABILITADO'),
-        '',
-        'PRUEBA AISLADA: ningún usuario real fue modificado.'
-      ]
-      :[
-        'ASOCIACIÓN DEPORTIVA CATALUÑA',
-        'COMPROBANTE DE PAGO · MODO PRUEBA',
-        '',
-        'Comprobante: '+receipt.id,
-        'Jugador: '+s.player,
-        'DNI: '+s.dni,
-        'Concepto: '+s.concept,
-        'Forma de pago: '+receipt.method,
-        'Importe abonado: '+money(receipt.amount),
-        'Saldo restante: '+money(receipt.remaining),
-        '',
-        'PRUEBA AISLADA: este pago no tiene efecto real.'
-      ];
-    window.location.href='mailto:'+encodeURIComponent(s.testEmail)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(lines.join('\\n'));
+
+    const payload=kind==='debt'
+      ?{
+        player:s.player,
+        dni:s.dni,
+        concept:s.concept,
+        debt:Number(s.debt||0),
+        enabled:s.enabled===true
+      }
+      :{
+        id:receipt.id,
+        player:s.player,
+        dni:s.dni,
+        concept:s.concept,
+        method:receipt.method,
+        amount:Number(receipt.amount||0),
+        remaining:Number(receipt.remaining||0)
+      };
+
+    toast('Enviando email de prueba...');
+
+    const {data,error}=await supabase.functions.invoke('send-billing-test-email',{
+      body:{
+        mode:'test',
+        to:s.testEmail,
+        kind,
+        payload
+      }
+    });
+
+    if(error){
+      console.error('BILLING TEST EMAIL ERROR',error);
+      toast('El servidor de email de prueba todavía no está conectado.','error');
+      return;
+    }
+
+    if(!data?.ok){
+      toast(data?.error||'No pudimos enviar el email de prueba.','error');
+      return;
+    }
+
+    event(s,'Email de prueba enviado a '+s.testEmail+' ('+(kind==='debt'?'aviso de deuda':'comprobante')+').','email');
+    save(s);
+    toast('Email de prueba enviado correctamente.');
   }
 
   function previewDebt(s){
@@ -77,7 +92,7 @@ export function createBillingLabModule({content,$,esc,toast,money,openModal,clos
       '<p>Estado simulado: <strong>'+(s.enabled?'HABILITADO':'NO HABILITADO')+'</strong></p>'+
       '<p class="section-note">No se envía a familias reales.</p></div>'+
       '<div class="form-actions"><button class="btn light" id="labClose">Cerrar</button>'+
-      '<button class="btn primary" id="labMail">Preparar email de prueba</button></div>'
+      '<button class="btn primary" id="labMail">ENVIAR EMAIL DE PRUEBA</button></div>'
     );
     $('#labClose').onclick=closeModal;
     $('#labMail').onclick=()=>prepareMail(s,'debt');
@@ -97,7 +112,7 @@ export function createBillingLabModule({content,$,esc,toast,money,openModal,clos
       '<span>Importe</span><strong>'+money(r.amount)+'</strong>'+
       '<span>Saldo restante</span><strong>'+money(r.remaining)+'</strong></div>'+
       '<div class="form-actions"><button class="btn light" id="labClose">Cerrar</button>'+
-      '<button class="btn primary" id="labMail">Preparar email de prueba</button></div></div>'
+      '<button class="btn primary" id="labMail">ENVIAR EMAIL DE PRUEBA</button></div></div>'
     );
     $('#labClose').onclick=closeModal;
     $('#labMail').onclick=()=>prepareMail(s,'receipt',r);
