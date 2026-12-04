@@ -172,6 +172,15 @@ async function verifyAdmin(){
 }
 
 
+async function triggerFinanceWorker(){
+  try{
+    const {error}=await supabase.functions.invoke('send-finance-emails',{body:{}});
+    if(error) console.warn('FINANCE EMAIL WORKER ERROR',error);
+  }catch(ex){
+    console.warn('FINANCE EMAIL WORKER ERROR',ex);
+  }
+}
+
 function startHourlyAdminRefresh(){
   if(adminHourlyInterval) return;
 
@@ -184,6 +193,7 @@ function startHourlyAdminRefresh(){
       playerAdminCache=null;
       paymentAdminCache=null;
       await loadCatalogs();
+      await triggerFinanceWorker();
       await navigate(activeSection,true);
     }catch(ex){
       console.warn('HOURLY ADMIN REFRESH ERROR',ex);
@@ -197,6 +207,7 @@ async function showApp(){
   const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(' ')||'Administración';
   $('#sidebarUserName').textContent=name; $('#sidebarAvatar').textContent=(profile?.first_name?.[0]||'A').toUpperCase();
   await loadCatalogs();
+  void triggerFinanceWorker();
   startHourlyAdminRefresh();
   navigate(activeSection,true);
 }
@@ -424,15 +435,26 @@ async function loadPlayerTeamMap(players){
 async function loadPlayerDebtMap(players){
   const map=new Map();
   const rows=Array.isArray(players)?players:[];
+  if(!rows.length) return map;
 
-  for(let i=0;i<rows.length;i+=15){
-    const batch=rows.slice(i,i+15);
-    const results=await Promise.all(batch.map(async row=>{
-      const {data,error}=await supabase.rpc('admin_finance_get_account',{p_student_id:row.id});
-      return {id:String(row.id),debt:error?null:Number(data?.debt||0)};
-    }));
-    results.forEach(item=>map.set(item.id,item.debt));
-  }
+  const {data,error}=await supabase.rpc('admin_finance_get_accounts_summary',{});
+  if(error) throw error;
+
+  const accounts=new Map(
+    (Array.isArray(data)?data:[]).map(item=>[String(item.student_id),item])
+  );
+
+  rows.forEach(row=>{
+    const account=accounts.get(String(row.id));
+    if(!account){
+      map.set(String(row.id),null);
+      return;
+    }
+    map.set(
+      String(row.id),
+      account.billing_configured===true ? Number(account.debt||0) : null
+    );
+  });
 
   return map;
 }
@@ -466,6 +488,7 @@ function playerFilterSummary(){
   if(playerFilters.injury==='healthy') parts.push('Sin lesión');
   if(playerFilters.debt==='with_debt') parts.push('Con deuda');
   if(playerFilters.debt==='no_debt') parts.push('Sin deuda');
+  if(playerFilters.debt==='unconfigured') parts.push('Sin configurar');
   return parts.length?parts.join(' · '):'Todos';
 }
 
@@ -526,6 +549,7 @@ function openPlayerFilters(search){
           <option value="all" ${playerFilters.debt==='all'?'selected':''}>Todos</option>
           <option value="with_debt" ${playerFilters.debt==='with_debt'?'selected':''}>Con deuda</option>
           <option value="no_debt" ${playerFilters.debt==='no_debt'?'selected':''}>Sin deuda</option>
+          <option value="unconfigured" ${playerFilters.debt==='unconfigured'?'selected':''}>Sin configurar</option>
         </select>
       </label>
 
@@ -640,8 +664,9 @@ async function renderPlayers(search='',force=false){
     if(playerFilters.injury==='injured' && !r.is_injured) return false;
     if(playerFilters.injury==='healthy' && r.is_injured) return false;
 
-    if(playerFilters.debt==='with_debt' && !(Number(debt||0)>0)) return false;
-    if(playerFilters.debt==='no_debt' && Number(debt||0)>0) return false;
+    if(playerFilters.debt==='with_debt' && (debt==null || !(Number(debt)>0))) return false;
+    if(playerFilters.debt==='no_debt' && (debt==null || Number(debt)>0)) return false;
+    if(playerFilters.debt==='unconfigured' && debt!=null) return false;
 
     if(!q) return true;
     const haystack=[
@@ -864,10 +889,10 @@ async function openPlayerAccount(row){
 
     openModal(`Cuenta · ${row.first_name} ${row.last_name}`,`
       <div class="metrics account-metrics">
-        <div class="metric ${Number(data?.debt||0)>0?'red':'green'}">
+        <div class="metric ${!data?.activity_id?'brand':Number(data?.debt||0)>0?'red':'green'}">
           <div class="label">Estado de cuenta</div>
-          <div class="value">${Number(data?.debt||0)>0?money(data.debt):'SIN DEUDA'}</div>
-          <div class="sub">Deuda vencida a la fecha</div>
+          <div class="value">${!data?.activity_id?'SIN CONFIGURAR':Number(data?.debt||0)>0?money(data.debt):'SIN DEUDA'}</div>
+          <div class="sub">${!data?.activity_id?'Falta asignar actividad':'Deuda vencida a la fecha'}</div>
         </div>
         <div class="metric brand">
           <div class="label">Cuota mensual</div>
@@ -1537,28 +1562,23 @@ function editBenefit(r=null){openModal(r?'Editar beneficio':'Nuevo beneficio',`<
 async function loadPaymentsAdminData(force=false){
   if(paymentAdminCache && !force) return paymentAdminCache;
 
-  const [{items:players},settingsRes]=await Promise.all([
+  const [{items:players},settingsRes,summaryRes]=await Promise.all([
     loadAllPlayers(),
-    supabase.rpc('admin_finance_get_settings',{})
+    supabase.rpc('admin_finance_get_settings',{}),
+    supabase.rpc('admin_finance_get_accounts_summary',{})
   ]);
 
   if(settingsRes.error) throw settingsRes.error;
+  if(summaryRes.error) throw summaryRes.error;
 
   const teamMap=await loadPlayerTeamMap(players);
   const settings=settingsRes.data||{};
-  const accountMap=new Map();
-
-  for(let i=0;i<players.length;i+=12){
-    const batch=players.slice(i,i+12);
-    const results=await Promise.all(batch.map(async player=>{
-      const {data,error}=await supabase.rpc('admin_finance_get_account',{p_student_id:player.id});
-      return {
-        id:String(player.id),
-        account:error?{}:(data||{})
-      };
-    }));
-    results.forEach(item=>accountMap.set(item.id,item.account));
-  }
+  const accountMap=new Map(
+    (Array.isArray(summaryRes.data)?summaryRes.data:[]).map(item=>[
+      String(item.student_id),
+      item
+    ])
+  );
 
   paymentAdminCache={players,teamMap,settings,accountMap};
   return paymentAdminCache;
@@ -1600,6 +1620,7 @@ function openPaymentFilters(search){
           <option value="all" ${paymentFilters.debt==='all'?'selected':''}>Todos</option>
           <option value="with_debt" ${paymentFilters.debt==='with_debt'?'selected':''}>Con deuda</option>
           <option value="no_debt" ${paymentFilters.debt==='no_debt'?'selected':''}>Sin deuda</option>
+          <option value="unconfigured" ${paymentFilters.debt==='unconfigured'?'selected':''}>Sin configurar</option>
         </select>
       </label>
 
@@ -1892,6 +1913,7 @@ async function renderPayments(search='',force=false){
     const teams=teamMap.get(String(row.id))||[];
     const account=accountMap.get(String(row.id))||{};
     const debt=Number(account.debt||0);
+    const configured=account.billing_configured===true;
 
     if(paymentFilters.team==='none' && teams.length>0) return false;
     if(paymentFilters.team!=='all' && paymentFilters.team!=='none' && !teams.some(t=>String(t.id)===String(paymentFilters.team))) return false;
@@ -1902,8 +1924,9 @@ async function renderPayments(search='',force=false){
     if(paymentFilters.discount==='none' && account.discount_id) return false;
     if(paymentFilters.discount!=='all' && paymentFilters.discount!=='none' && String(account.discount_id||'')!==String(paymentFilters.discount)) return false;
 
-    if(paymentFilters.debt==='with_debt' && debt<=0) return false;
-    if(paymentFilters.debt==='no_debt' && debt>0) return false;
+    if(paymentFilters.debt==='with_debt' && (!configured || debt<=0)) return false;
+    if(paymentFilters.debt==='no_debt' && (!configured || debt>0)) return false;
+    if(paymentFilters.debt==='unconfigured' && configured) return false;
 
     if(!q) return true;
     const activity=activityById.get(String(account.activity_id||''))?.name||account.activity_name||'';
@@ -1946,6 +1969,7 @@ async function renderPayments(search='',force=false){
             const discount=discountById.get(String(account.discount_id||''))?.name||account.discount_name||'SIN DESCUENTO';
             const discountPct=Number(account.discount_percentage||discountById.get(String(account.discount_id||''))?.percentage||0);
             const debt=Number(account.debt||0);
+            const configured=account.billing_configured===true;
             return `
               <tr>
                 <td class="name-cell">${esc(row.last_name)} ${esc(row.first_name)}</td>
@@ -1954,8 +1978,8 @@ async function renderPayments(search='',force=false){
                 <td>${esc(activity)}</td>
                 <td>${esc(discount)}${discountPct>0?` · ${discountPct}%`:''}</td>
                 <td>
-                  <button class="debt-link ${debt>0?'has-debt':'no-debt'}" data-id="${row.id}">
-                    ${debt>0?money(debt):'SIN DEUDA'}
+                  <button class="debt-link ${!configured?'':' '+(debt>0?'has-debt':'no-debt')}" data-id="${row.id}">
+                    ${!configured?'SIN CONFIGURAR':debt>0?money(debt):'SIN DEUDA'}
                   </button>
                 </td>
                 <td>
@@ -1981,9 +2005,9 @@ async function renderPayments(search='',force=false){
   $('#payFilterBtn').onclick=()=>openPaymentFilters($('#paySearch').value.trim());
 
   const findRow=id=>rows.find(r=>String(r.id)===String(id));
-  $('.debt-link').forEach(b=>b.onclick=()=>openDebtDetail(findRow(b.dataset.id)));
-  $('.pay-notification').forEach(b=>b.onclick=()=>openPaymentNotification(findRow(b.dataset.id)));
-  $('.pay-account').forEach(b=>b.onclick=()=>openPlayerAccount(findRow(b.dataset.id)));
+  $$('.debt-link').forEach(b=>b.onclick=()=>openDebtDetail(findRow(b.dataset.id)));
+  $$('.pay-notification').forEach(b=>b.onclick=()=>openPaymentNotification(findRow(b.dataset.id)));
+  $$('.pay-account').forEach(b=>b.onclick=()=>openPlayerAccount(findRow(b.dataset.id)));
   $$('.pay-new').forEach(b=>b.onclick=()=>openPaymentEntry(findRow(b.dataset.id)));
   $$('.pay-review').forEach(b=>b.onclick=()=>openPaymentReview(findRow(b.dataset.id)));
 }
@@ -2007,7 +2031,7 @@ async function openPaymentEntry(row){
     <form id="paymentForm" class="form-grid">
       <label class="span-2">Concepto
         <select name="source" required>
-          ${charges.length?`<optgroup label="Cuotas / deudas">${charges.map(c=>`<option value="charge:${c.id}" data-amount="${c.balance}">${esc(c.concept)} · ${money(c.balance)}</option>`).join('')}</optgroup>`:''}
+          ${charges.length?`<optgroup label="Cuotas / conceptos pendientes">${charges.map(c=>`<option value="charge:${c.id}" data-amount="${c.balance}">${c.is_overdue?'DEUDA · ':'PRÓXIMO · '}${esc(c.concept)} · ${money(c.balance)}</option>`).join('')}</optgroup>`:''}
           ${extras.length?`<optgroup label="Otros conceptos">${extras.map(c=>`<option value="extra:${c.id}" data-amount="${c.default_amount}">${esc(c.name)} · ${money(c.default_amount)}</option>`).join('')}</optgroup>`:''}
         </select>
       </label>
@@ -2071,6 +2095,7 @@ async function openPaymentEntry(row){
 
       closeModal();
       toast('Pago registrado correctamente');
+      void triggerFinanceWorker();
       paymentAdminCache=null;
       playerAdminCache=null;
       if(activeSection==='payments') await renderPayments('',true);
@@ -2164,6 +2189,7 @@ async function openPaymentReview(row){
         if(error) throw error;
 
         toast(action==='approve'?'Pago aprobado correctamente':'Pago rechazado');
+        if(action==='approve') void triggerFinanceWorker();
         paymentAdminCache=null;
         playerAdminCache=null;
         await openPaymentReview(row);
