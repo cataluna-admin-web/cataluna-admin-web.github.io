@@ -55,29 +55,55 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
 
     toast('Enviando email de prueba...');
 
-    const {data,error}=await supabase.functions.invoke('send-billing-test-email',{
-      body:{
-        mode:'test',
-        to:s.testEmail,
-        kind,
-        payload
+    try{
+      const {data,error}=await supabase.functions.invoke('send-billing-test-email',{
+        body:{
+          mode:'test',
+          to:s.testEmail,
+          kind,
+          payload
+        }
+      });
+
+      if(error){
+        console.error('BILLING TEST EMAIL ERROR',error);
+        openModal('Error enviando email',
+          '<p>No se pudo completar el envío.</p>'+
+          '<div class="lab-email-body"><strong>Detalle técnico:</strong><br>'+esc(error.message||String(error))+'</div>'+
+          '<div class="form-actions"><button class="btn light" id="labCloseError">Cerrar</button></div>'
+        );
+        $('#labCloseError').onclick=closeModal;
+        return;
       }
-    });
 
-    if(error){
-      console.error('BILLING TEST EMAIL ERROR',error);
-      toast('El servidor de email de prueba todavía no está conectado.','error');
-      return;
+      if(!data?.ok){
+        openModal('Error enviando email',
+          '<p>El servidor respondió, pero rechazó el envío.</p>'+
+          '<div class="lab-email-body"><strong>Detalle:</strong><br>'+esc(data?.error||'Respuesta inesperada')+'</div>'+
+          '<div class="form-actions"><button class="btn light" id="labCloseError">Cerrar</button></div>'
+        );
+        $('#labCloseError').onclick=closeModal;
+        return;
+      }
+
+      event(s,'Email de prueba enviado a '+s.testEmail+' ('+(kind==='debt'?'aviso de deuda':'comprobante')+').','email');
+      save(s);
+      openModal('Email enviado',
+        '<div class="lab-email-ribbon">ENVÍO CONFIRMADO</div>'+
+        '<p>El servidor confirmó el envío por Brevo a:</p>'+
+        '<p><strong>'+esc(s.testEmail)+'</strong></p>'+
+        '<div class="form-actions"><button class="btn primary" id="labCloseSuccess">Aceptar</button></div>'
+      );
+      $('#labCloseSuccess').onclick=closeModal;
+    }catch(ex){
+      console.error('BILLING TEST EMAIL EXCEPTION',ex);
+      openModal('Error enviando email',
+        '<p>La web no pudo iniciar la llamada al servidor.</p>'+
+        '<div class="lab-email-body"><strong>Detalle técnico:</strong><br>'+esc(ex?.message||String(ex))+'</div>'+
+        '<div class="form-actions"><button class="btn light" id="labCloseError">Cerrar</button></div>'
+      );
+      $('#labCloseError').onclick=closeModal;
     }
-
-    if(!data?.ok){
-      toast(data?.error||'No pudimos enviar el email de prueba.','error');
-      return;
-    }
-
-    event(s,'Email de prueba enviado a '+s.testEmail+' ('+(kind==='debt'?'aviso de deuda':'comprobante')+').','email');
-    save(s);
-    toast('Email de prueba enviado correctamente.');
   }
 
   function previewDebt(s){
