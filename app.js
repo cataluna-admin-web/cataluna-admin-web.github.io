@@ -2153,7 +2153,7 @@ async function openPaymentReview(row){
       const label=action==='approve'?'aprobar':'rechazar';
       if(!confirm(`¿Confirmás ${label} este pago?`)) return;
 
-      const buttons=$('.review-approve,.review-reject');
+      const buttons=$$('.review-approve,.review-reject');
       buttons.forEach(b=>b.disabled=true);
 
       try{
