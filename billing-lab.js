@@ -1,10 +1,12 @@
 export function createBillingLabModule({supabase,content,$,esc,toast,money,openModal,closeModal}){
   const KEY='cataluna_billing_lab_v1';
+  const RAQUEL_EMAIL='dohgentech@gmail.com';
+  let raquelSending=false;
 
   const defaults=()=>({
-    testEmail:'',
+    testEmail:RAQUEL_EMAIL,
     date:new Date().toISOString().slice(0,10),
-    player:'JUGADOR DE PRUEBA',
+    player:'MESSI PRUEBA',
     dni:'TEST-0001',
     concept:'Cuota mensual',
     amount:35000,
@@ -19,7 +21,7 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
   function load(){
     try{
       const raw=localStorage.getItem(KEY);
-      return raw?{...defaults(),...JSON.parse(raw)}:defaults();
+      return raw?{...defaults(),...JSON.parse(raw),testEmail:RAQUEL_EMAIL}:defaults();
     }catch{return defaults();}
   }
 
@@ -33,7 +35,7 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
   function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v||''));}
 
   async function prepareMail(s,kind,receipt=null){
-    if(!validEmail(s.testEmail)){toast('Cargá un email de prueba válido.','error');return;}
+    if(s.testEmail!==RAQUEL_EMAIL){toast('Destinatario de prueba no autorizado.','error');return;}
 
     const payload=kind==='debt'
       ?{
@@ -177,11 +179,37 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
     save(s);render();previewReceipt(s,r);
   }
 
+  async function raquelMail(kind,action){
+    if(raquelSending)return;
+    if(action==='send'&&!confirm('¿Enviar un correo de prueba únicamente a '+RAQUEL_EMAIL+'?'))return;
+    raquelSending=true;
+    const status=$('#raquelMailStatus');
+    const buttons=[...document.querySelectorAll('[data-raquel-mail]')];
+    buttons.forEach(b=>b.disabled=true);
+    if(status)status.textContent=action==='preview'?'Generando diseño real y PDF...':'Contactando a Brevo...';
+    try{
+      const {data,error}=await supabase.functions.invoke('raquel-test-finance-email',{body:{action,test_type:kind}});
+      if(error){
+        let detail=error.message||String(error);
+        try{const body=await error.context?.json();if(body?.error)detail=body.error;}catch{}
+        throw new Error(detail);
+      }
+      if(!data?.ok||data.recipient!==RAQUEL_EMAIL)throw new Error(data?.error||'Respuesta no válida');
+      if(action==='preview'){
+        if(status)status.textContent='Diseño generado sin envío. '+(data.attachment?'PDF generado: '+data.attachment.name:'Aviso de deuda preparado.');
+      }else{
+        if(!data.accepted)throw new Error('Brevo no confirmó aceptación');
+        if(status)status.textContent='Aceptado por Brevo. Falta confirmar recepción en Gmail. ID: '+(data.messageId||'No informado');
+      }
+    }catch(e){if(status)status.textContent='Error: '+(e?.message||String(e));toast(e?.message||String(e),'error');}
+    finally{raquelSending=false;buttons.forEach(b=>b.disabled=false);}
+  }
   function render(){
     const s=load();
     content.innerHTML=
-      '<div class="lab-safety-banner"><div class="lab-safety-icon">🧪</div><div><strong>LABORATORIO AISLADO DE COBRANZAS</strong>'+
-      '<div>Usa datos ficticios guardados solo en este navegador. No modifica Supabase, jugadores, pagos ni emails reales.</div></div>'+
+      '<div class="card" style="margin-bottom:18px"><h3>AUDITORÍA RAQUEL · Correo financiero real</h3><p>MESSI PRUEBA · EQUIPO PRUEBA · Único destinatario: '+esc(RAQUEL_EMAIL)+'</p><p>Usa el diseño y PDF del servicio financiero. No procesa la cola real. Aceptación de Brevo no equivale a recepción en Gmail.</p><div class="form-actions lab-action-stack"><button class="btn light" data-raquel-mail="debt_due" data-action="preview">GENERAR AVISO SIN ENVIAR</button><button class="btn light" data-raquel-mail="payment_registered" data-action="preview">GENERAR PDF SIN ENVIAR</button><button class="btn primary" data-raquel-mail="debt_due" data-action="send">ENVIAR AVISO DE PRUEBA</button><button class="btn primary" data-raquel-mail="payment_registered" data-action="send">ENVIAR COMPROBANTE PDF</button></div><p id="raquelMailStatus" role="status" aria-live="polite">Listo para iniciar una prueba manual.</p></div>'+
+      '<div class="lab-safety-banner"><div class="lab-safety-icon">🧪</div><div><strong>SIMULACIÓN LOCAL DE COBRANZAS</strong>'+
+      '<div>Los movimientos de esta sección se simulan en el navegador; no constituyen pruebas del motor financiero del servidor. Los envíos de prueba se limitan al correo autorizado.</div></div>'+
       '<span class="badge green">AISLADO</span></div>'+
       '<div class="metrics">'+
       '<div class="metric '+(s.enabled?'green':'red')+'"><div class="label">Estado simulado</div><div class="value">'+(s.enabled?'HABILITADO':'NO HABILITADO')+'</div><div class="sub">'+(s.financeBlocked?'Por deuda simulada':'Sin bloqueo financiero')+'</div></div>'+
@@ -190,7 +218,7 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
       '<div class="metric"><div class="label">Comprobantes</div><div class="value">'+s.receipts.length+'</div><div class="sub">Solo laboratorio</div></div></div>'+
       '<div class="grid-2 lab-grid">'+
       '<div class="card"><h3>1. Configuración de prueba</h3><form id="labConfig" class="form-grid">'+
-      '<label>Email de prueba<input type="email" name="email" value="'+esc(s.testEmail)+'" placeholder="tu-email@correo.com"></label>'+
+      '<label>Email de prueba autorizado<input type="email" name="email" value="'+esc(RAQUEL_EMAIL)+'" readonly></label>'+
       '<label>Fecha simulada<input type="date" name="date" value="'+esc(s.date)+'"></label>'+
       '<label>Jugador ficticio<input name="player" value="'+esc(s.player)+'"></label>'+
       '<label>DNI ficticio<input name="dni" value="'+esc(s.dni)+'"></label>'+
@@ -213,11 +241,12 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
       (s.receipts.length?'<div class="lab-receipt-list">'+s.receipts.slice(0,5).map((r,i)=>'<button class="lab-receipt-row" data-i="'+i+'"><div><strong>'+esc(r.id)+'</strong><span>'+esc(r.at)+' · '+esc(r.method)+'</span></div><strong>'+money(r.amount)+'</strong></button>').join('')+'</div>':'<div class="empty">Sin comprobantes simulados.</div>')+
       '</div><div class="card"><div class="card-head"><div><h3>4. Historial</h3><div class="card-sub">Podés repetir la prueba todas las veces que quieras.</div></div><button class="btn danger small" id="labReset">Restablecer</button></div>'+
       '<div class="lab-event-list">'+(s.events.length?s.events.map(e=>'<div class="lab-event '+esc(e.type)+'"><span class="lab-event-dot"></span><div><strong>'+esc(e.text)+'</strong><small>'+esc(e.at)+'</small></div></div>').join(''):'<div class="empty">Sin simulaciones todavía.</div>')+'</div></div></div>'+
-      '<div class="card lab-production-note" style="margin-top:18px"><h3>Producción permanece apagada</h3><p>Después de validar este laboratorio conectaremos el proceso real de vencimientos, emails y bloqueo financiero. Hasta entonces no hay automatizaciones sobre familias reales.</p></div>';
+      '<div class="card lab-production-note" style="margin-top:18px"><h3>Producción separada del laboratorio</h3><p>Los procesos reales mantienen su configuración. Esta pantalla no ejecuta inhabilitaciones ni pagos reales. La simulación local no demuestra que exista una automatización de morosidad en producción.</p></div>';
 
+    document.querySelectorAll('[data-raquel-mail]').forEach(b=>{b.onclick=()=>raquelMail(b.dataset.raquelMail,b.dataset.action);});
     $('#labConfig').onsubmit=e=>{
       e.preventDefault();const f=new FormData(e.currentTarget);
-      s.testEmail=String(f.get('email')||'').trim();s.date=String(f.get('date')||'');
+      s.testEmail=RAQUEL_EMAIL;s.date=String(f.get('date')||'');
       s.player=String(f.get('player')||'JUGADOR DE PRUEBA').trim();s.dni=String(f.get('dni')||'TEST-0001').trim();
       s.concept=String(f.get('concept')||'Cuota mensual').trim();s.amount=Math.max(1,Number(f.get('amount')||0));
       s.dueDay=Math.min(28,Math.max(1,Number(f.get('dueDay')||10)));
