@@ -24,6 +24,8 @@ const lastUpdatedEl = $('#lastUpdated');
 let activeSection = 'dashboard';
 let charts = [];
 let profile = null;
+let webAccess = null;
+const restrictedSections=new Set(['dashboard','controlPanel','billingLab','integrations','balances']);
 let catalogs = { teams: [], leagues: [], coaches: [] };
 let playerFilters = { team:'all', status:'all', injury:'all', debt:'all' };
 let playerAdminCache = null;
@@ -161,6 +163,19 @@ async function invokeDniLogin(dni,password){
   if(error) throw error;
 }
 
+async function loadWebAccess(){
+  const {data,error}=await supabase.rpc('admin_web_access_context');
+  if(error||!data||!['full','operational'].includes(data.level)||data.user_id!==profile?.id){
+    webAccess=null;
+    $$('#mainNav [data-section]').forEach(b=>b.classList.add('hidden'));
+    $$('#mainNav .nav-group').forEach(g=>g.classList.add('hidden'));
+    throw new Error('No se pudo verificar el acceso administrativo.');
+  }
+  webAccess=data;
+  $$('#mainNav [data-section]').forEach(b=>b.classList.toggle('hidden',data.level!=='full'&&restrictedSections.has(b.dataset.section)));
+  $$('#mainNav .nav-group').forEach(g=>g.classList.toggle('hidden',!g.querySelector('[data-section]:not(.hidden)')));
+  return data;
+}
 async function verifyAdmin(){
   const {data:{session}}=await supabase.auth.getSession();
   if(!session) return false;
@@ -173,7 +188,7 @@ async function verifyAdmin(){
   }
   if(!admin) return false;
   profile=p;
-  return true;
+  try{await loadWebAccess();return true;}catch(e){profile=null;return false;}
 }
 
 
@@ -210,6 +225,8 @@ function startHourlyAdminRefresh(){
 
 
 async function showApp(){
+  if(!webAccess) await loadWebAccess();
+  if(webAccess.level!=='full')activeSection='players';
   loginView.classList.add('hidden'); appView.classList.remove('hidden');
   const name=[profile?.first_name,profile?.last_name].filter(Boolean).join(' ')||'Administración';
   $('#sidebarUserName').textContent=name; $('#sidebarAvatar').textContent=(profile?.first_name?.[0]||'A').toUpperCase();
@@ -282,6 +299,13 @@ async function loadCatalogs(){
 $('#mainNav').addEventListener('click',e=>{ const b=e.target.closest('[data-section]'); if(b) navigate(b.dataset.section); });
 $('#refreshButton').onclick=()=>navigate(activeSection,true);
 async function navigate(section,force=false){
+  try{
+    const access=await loadWebAccess();
+    if(!Object.hasOwn(sectionTitles,section))section='players';
+    if(access.level!=='full'&&restrictedSections.has(section)){closeModal();section='players';}
+  }catch(ex){
+    closeModal();destroyCharts();content.innerHTML='<div class="card"><h3>Acceso no verificado</h3><p>Volvé a iniciar sesión o actualizá para verificar tus permisos.</p></div>';return;
+  }
   const currentSearch=section===activeSection&&force?($('#'+(section==='players'?'playerSearch':section==='payments'?'paySearch':'noSearch'))?.value||''):'';
   activeSection=section; destroyCharts();
   if(force){ playerAdminCache=null; paymentAdminCache=null; }
@@ -1619,7 +1643,50 @@ async function openCommitmentYear(id){
     </div>
   `);
 }
-async function renderUsers(){const {data,error}=await supabase.rpc('admin_get_staff_users_page',{p_search:'',p_limit:100,p_offset:0});if(error)throw error;const rows=Array.isArray(data)?data:[];content.innerHTML=`<div class="card"><h3>Usuarios de administración y entrenamiento</h3><p class="section-note">Primera versión web: consulta centralizada. La edición avanzada de roles y contraseñas sigue disponible en la app y se incorporará al panel.</p></div><div class="table-wrap" style="margin-top:16px"><table class="data-table"><thead><tr><th>Nombre</th><th>DNI</th><th>Email</th><th>Roles</th><th>Equipos</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="name-cell">${esc(r.first_name)} ${esc(r.last_name)}</td><td>${esc(r.dni)}</td><td>${esc(r.email||'-')}</td><td><div class="pill-row">${(r.roles||[r.role]).filter(Boolean).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}</div></td><td>${esc(r.team_names||'-')}</td></tr>`).join('')}</tbody></table></div>`;}
+async function renderUsers(){
+  const rows=await loadAllStaffUsers();
+  const access=webAccess;
+  let levels=new Map();
+  if(access?.can_manage){
+    const r=await supabase.rpc('admin_web_access_list');
+    if(r.error)throw r.error;
+    levels=new Map((r.data||[]).map(x=>[String(x.profile_id),x.level]));
+  }
+  const editable=access?.can_manage===true;
+  const roleLabel=v=>v==='full'?'ACCESO COMPLETO':'ACCESO OPERATIVO';
+  const permissionsCell=r=>{
+    const level=levels.get(String(r.id));
+    if(!editable)return '<span class="pill">Solo consulta</span>';
+    if(!level)return '<span class="pill">No corresponde</span>';
+    if(String(r.id)===String(access.user_id))return '<span class="pill">'+roleLabel(level)+'</span> <small>Tu cuenta</small>';
+    return '<button class="btn light small" data-access-user="'+esc(r.id)+'">'+roleLabel(level)+' · Editar</button>';
+  };
+  content.innerHTML='<div class="card"><h3>Usuarios y permisos administrativos</h3><p class="section-note">Completo: todas las secciones. Operativo: Escuela de Fútbol y Administración, sin Dashboard, Panel de control ni Directorio. Solo un usuario con acceso completo puede asignar permisos.</p>'+
+    (access?.enabled?'':'<p class="section-note"><strong>Configuración preliminar:</strong> las asignaciones se guardan, pero todavía no se aplican. No cambia el acceso actual de ninguna cuenta hasta la activación.</p>')+
+    '</div><div class="table-wrap" style="margin-top:16px"><table class="data-table"><thead><tr><th>Nombre</th><th>DNI</th><th>Email</th><th>Roles</th><th>Equipos</th><th>Acceso web</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr><td class="name-cell">'+esc(r.first_name)+' '+esc(r.last_name)+'</td><td>'+esc(r.dni)+'</td><td>'+esc(r.email||'-')+'</td><td><div class="pill-row">'+(r.roles||[r.role]).filter(Boolean).map(x=>'<span class="pill">'+esc(x)+'</span>').join('')+'</div></td><td>'+esc(r.team_names||'-')+'</td><td>'+permissionsCell(r)+'</td></tr>').join('')+'</tbody></table></div>';
+  $$('[data-access-user]',content).forEach(b=>b.onclick=()=>{
+    const id=b.dataset.accessUser,r=rows.find(x=>String(x.id)===id),level=levels.get(id);
+    if(!r||!level||!editable)return;
+    openModal('Permisos de '+[r.first_name,r.last_name].filter(Boolean).join(' '),`<form id="webAccessForm" class="form-grid">
+      <label class="span-2">Nivel de acceso<select name="level"><option value="full" ${level==='full'?'selected':''}>ACCESO COMPLETO</option><option value="operational" ${level==='operational'?'selected':''}>ACCESO OPERATIVO</option></select></label>
+      <p class="span-2 section-note">El operativo no puede acceder a Directorio, Dashboard ni Panel de control, ni cambiar permisos. ${access.enabled?'Se aplicará al usuario.':'Esta selección quedará preparada, sin modificar todavía el acceso efectivo.'}</p>
+      <div class="form-actions span-2"><button class="btn primary" type="submit">Guardar permisos</button></div></form>`);
+    $('#webAccessForm').onsubmit=async e=>{
+      e.preventDefault();const button=e.currentTarget.querySelector('button');const next=new FormData(e.currentTarget).get('level');
+      if(next===level){closeModal();return;}
+      if(!confirm('¿Guardar el nivel '+roleLabel(next)+' para este usuario?'))return;
+      button.disabled=true;
+      try{
+        const result=await supabase.rpc('admin_web_access_set',{p_profile_id:id,p_level:next});
+        if(result.error)throw result.error;
+        closeModal();toast(result.data?.effective?'Permisos actualizados.':'Asignación guardada, pendiente de activación.');
+        await navigate('users',true);
+      }catch(ex){toast(ex.message||'No se pudo guardar el permiso','error');}
+      finally{if(button.isConnected)button.disabled=false;}
+    };
+  });
+}
 
 async function renderNews(){const {data,error}=await supabase.rpc('admin_get_news_current_month',{});if(error)throw error;content.innerHTML=`<div class="grid-2"><div class="card"><h3>Nueva novedad</h3><p class="card-sub">Se enviará también a la app según la configuración actual.</p><form id="newsForm" class="form-stack" style="margin-top:15px"><label>Mensaje<textarea name="message" rows="7" required></textarea></label><button class="btn primary">Publicar novedad</button></form></div><div class="card"><h3>Novedades del mes</h3><div style="margin-top:12px">${(data||[]).map(n=>`<div class="summary-box"><strong>${dateLabel(n.created_at)}</strong><p>${esc(n.message)}</p></div>`).join('')||'<div class="empty">Sin novedades este mes</div>'}</div></div></div>`;$('#newsForm').onsubmit=async e=>{e.preventDefault();const msg=e.target.message.value.trim();const {error}=await supabase.rpc('admin_send_news',{p_message:msg});if(error){toast(error.message,'error');return;}toast('Novedad publicada');renderNews();};}
 
