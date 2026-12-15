@@ -757,6 +757,13 @@ async function editPlayer(row=null){
 
   const selected=new Set((memberships.data||[]).map(x=>x.team_id));
 
+  let financePolicyActive=false;
+  let financePolicyKnown=!row;
+  if(row){
+    const eligibility=await supabase.rpc('admin_finance_get_eligibility',{p_student_id:row.id});
+    financePolicyKnown=!eligibility.error;
+    financePolicyActive=eligibility.data?.policy_active===true;
+  }
   openModal(row?'Editar jugador':'Nuevo jugador',`<form id="playerForm" class="form-grid">
     <label>Nombre<input name="first_name" required value="${esc(row?.first_name||'')}"></label>
     <label>Apellido<input name="last_name" required value="${esc(row?.last_name||'')}"></label>
@@ -767,7 +774,7 @@ async function editPlayer(row=null){
       <option value="masculino" ${row?.gender==='masculino'?'selected':''}>Masculino</option>
       <option value="otro" ${row?.gender==='otro'?'selected':''}>Otro</option>
     </select></label>
-    <label>Estado<select name="is_enabled">
+    <label>Estado<select name="is_enabled" ${(financePolicyActive||!financePolicyKnown)?'disabled':''}>
       <option value="true" ${row?.is_enabled!==false?'selected':''}>Habilitado</option>
       <option value="false" ${row?.is_enabled===false?'selected':''}>No habilitado</option>
     </select></label>
@@ -803,7 +810,7 @@ async function editPlayer(row=null){
       dni,
       birth_date:fd.get('birth_date'),
       gender:fd.get('gender'),
-      is_enabled:fd.get('is_enabled')==='true',
+      ...((!row||(!financePolicyActive&&financePolicyKnown))?{is_enabled:fd.get('is_enabled')==='true'}:{}),
       is_injured:form.is_injured.checked,
       status:'activo'
     };
@@ -872,6 +879,32 @@ async function editPlayer(row=null){
   };
 }
 
+async function eligibilityCard(row){
+  const {data,error}=await supabase.rpc('admin_finance_get_eligibility',{p_student_id:row.id});
+  if(error)return '<div class="card"><h3>Habilitación financiera</h3><p>No se pudo verificar el estado desde el servidor: '+esc(error.message||'Error')+'</p></div>';
+  const e=data||{}, months=Number(e.overdue_months||0);
+  const active=e.policy_active===true, allowed=active&&e.can_admin_enable===true;
+  const status=e.enabled?'HABILITADO':'NO HABILITADO';
+  const message=!active?'Política nueva en preparación. Los estados actuales permanecen sin cambios.':months>=2?'No se permite habilitar con dos o más cuotas vencidas.':allowed?'El administrador puede autorizar la habilitación sin cancelar esta última cuota.':e.enabled?'Estado habilitado; la deuda, si existe, continúa pendiente.':'La rehabilitación automática requiere cancelar la deuda vencida.';
+  return '<div class="card" style="margin:12px 0"><h3>Habilitación financiera</h3><div class="kpi-line"><span>Estado</span><strong>'+status+'</strong></div><div class="kpi-line"><span>Cuotas vencidas impagas</span><strong>'+months+'</strong></div><div class="kpi-line"><span>Deuda vencida</span><strong>'+money(e.overdue_total)+'</strong></div><p>'+esc(message)+'</p><button class="btn primary" id="financeEnableException" '+(allowed?'':'disabled')+'>HABILITAR EXCEPCIONALMENTE</button></div>';
+}
+function bindEligibilityButton(row,reopen){
+  const b=$('#financeEnableException');
+  if(!b||b.disabled)return;
+  b.onclick=async()=>{
+    if(!confirm('¿Habilitar a este jugador manteniendo una cuota vencida? La deuda no se elimina.'))return;
+    b.disabled=true;
+    try{
+      const {data,error}=await supabase.rpc('admin_finance_enable_one_month',{p_student_id:row.id});
+      if(error)throw error;
+      if(data?.enabled!==true)throw new Error('El servidor no confirmó la habilitación.');
+      toast('Habilitación excepcional registrada');
+      playerAdminCache=null;paymentAdminCache=null;
+      await reopen(row);
+    }catch(ex){toast(ex?.message||'No se pudo habilitar.','error');if(b.isConnected)b.disabled=false;}
+  };
+}
+
 async function openPlayerAccount(row){
   try{
     const [accountRes,settingsRes]=await Promise.all([
@@ -886,6 +919,7 @@ async function openPlayerAccount(row){
     const settings=settingsRes.data||{};
     const activities=settings.activities||[];
     const discounts=settings.discounts||[];
+    const eligibilityHtml=await eligibilityCard(row);
 
     openModal(`Cuenta · ${row.first_name} ${row.last_name}`,`
       <div class="metrics account-metrics">
@@ -906,6 +940,7 @@ async function openPlayerAccount(row){
         </div>
       </div>
 
+      ${eligibilityHtml}
       <div class="card account-config-card">
         <div class="card-head">
           <div>
@@ -1014,6 +1049,7 @@ async function openPlayerAccount(row){
       }
     };
 
+    bindEligibilityButton(row,openPlayerAccount);
     $('#accountLoadPayment').onclick=()=>openPaymentEntry(row);
     $('#accountReviewPayments').onclick=()=>openPaymentReview(row);
 
@@ -1801,6 +1837,7 @@ async function openDebtDetail(row){
     const account=accountRes.data||{};
     const charges=Array.isArray(optionsRes.data?.pending_charges)?optionsRes.data.pending_charges:[];
     const debt=Number(account.debt||0);
+    const eligibilityHtml=await eligibilityCard(row);
 
     const today=new Date();
     today.setHours(0,0,0,0);
@@ -1881,11 +1918,13 @@ async function openDebtDetail(row){
         </div>
       `:debt<=0?'<div class="empty" style="margin-top:16px">No tiene deuda ni próximos conceptos pendientes.</div>':''}
 
+      ${eligibilityHtml}
       <div class="form-actions">
         <button class="btn primary" id="debtLoadPayment">Cargar pago</button>
       </div>
     `);
 
+    bindEligibilityButton(row,openDebtDetail);
     $('#debtLoadPayment').onclick=()=>openPaymentEntry(row);
   }catch(ex){
     console.error('DEBT DETAIL ERROR',ex);
