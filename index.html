@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261204-billing-lab" />
+  <link rel="stylesheet" href="styles.css?v=20261215-nav-groups-1" />
 </head>
 <body>
   <div id="toast" class="toast" aria-live="polite"></div>
@@ -51,28 +51,42 @@
       </div>
 
       <nav id="mainNav" class="nav-list">
-        <button data-section="dashboard" class="nav-item active"><span>◫</span> Dashboard</button>
+        <button data-section="dashboard" class="nav-item active" aria-current="page"><span>◫</span> Dashboard</button>
         <button data-section="controlPanel" class="nav-item"><span>⚙️</span> PANEL DE CONTROL</button>
-        <button data-section="players" class="nav-item"><span>👤</span> Jugadores</button>
-        <button data-section="teams" class="nav-item"><span>⚽</span> Equipos</button>
-        <button data-section="matches" class="nav-item"><span>🏟️</span> Partidos</button>
-        <button data-section="attendance" class="nav-item"><span>✓</span> Asistencia</button>
-        <button data-section="citations" class="nav-item"><span>📋</span> Citaciones</button>
-        <button data-section="commitment" class="nav-item"><span>📈</span> Compromiso</button>
-        <button data-section="users" class="nav-item"><span>👥</span> Usuarios</button>
-        <button data-section="leagues" class="nav-item"><span>🏆</span> Ligas</button>
-        <button data-section="news" class="nav-item"><span>📰</span> Novedades</button>
-        <button data-section="sponsors" class="nav-item"><span>🤝</span> Sponsors</button>
-        <button data-section="benefits" class="nav-item"><span>🎟️</span> Beneficios</button>
-        <button data-section="registration2027" class="nav-item"><span>🏅</span> PREINSCRIPCIÓN 2027</button>
-        <div class="nav-divider"></div>
-        <button data-section="payments" class="nav-item"><span>💳</span> Pagos</button>
-        <button data-section="concepts" class="nav-item"><span>🧾</span> Conceptos</button>
-        <button data-section="billingLab" class="nav-item"><span>🧪</span> AUDITORÍA RAQUEL</button>
-        <button data-section="integrations" class="nav-item"><span>⚙</span> INTEGRACIONES</button>
-        <button data-section="expenses" class="nav-item"><span>💸</span> Gastos</button>
-        <button data-section="balances" class="nav-item"><span>📊</span> Balances</button>
-        <button data-section="files" class="nav-item"><span>📁</span> Archivos</button>
+        <details class="nav-group" data-nav-group="school">
+          <summary class="nav-group-toggle"><span class="nav-group-icon" aria-hidden="true">⚽</span><span class="nav-group-label">Escuela de Fútbol</span><span class="nav-chevron" aria-hidden="true"></span></summary>
+          <div class="nav-submenu">
+            <button data-section="players" class="nav-item"><span>👤</span> Jugadores</button>
+            <button data-section="teams" class="nav-item"><span>⚽</span> Equipos</button>
+            <button data-section="matches" class="nav-item"><span>🏟️</span> Partidos</button>
+            <button data-section="attendance" class="nav-item"><span>✓</span> Asistencia</button>
+            <button data-section="citations" class="nav-item"><span>📋</span> Citaciones</button>
+            <button data-section="commitment" class="nav-item"><span>📈</span> Compromiso</button>
+            <button data-section="leagues" class="nav-item"><span>🏆</span> Ligas</button>
+            <button data-section="news" class="nav-item"><span>📰</span> Novedades</button>
+            <button data-section="sponsors" class="nav-item"><span>🤝</span> Sponsors</button>
+            <button data-section="benefits" class="nav-item"><span>🎟️</span> Beneficios</button>
+          </div>
+        </details>
+        <details class="nav-group" data-nav-group="administration">
+          <summary class="nav-group-toggle"><span class="nav-group-icon" aria-hidden="true">▤</span><span class="nav-group-label">Administración</span><span class="nav-chevron" aria-hidden="true"></span></summary>
+          <div class="nav-submenu">
+            <button data-section="users" class="nav-item"><span>👥</span> Usuarios</button>
+            <button data-section="payments" class="nav-item"><span>💳</span> Pagos</button>
+            <button data-section="concepts" class="nav-item"><span>🧾</span> Conceptos</button>
+            <button data-section="expenses" class="nav-item"><span>💸</span> Gastos</button>
+            <button data-section="registration2027" class="nav-item"><span>🏅</span> PREINSCRIPCIÓN 2027</button>
+            <button data-section="files" class="nav-item"><span>📁</span> Archivos</button>
+          </div>
+        </details>
+        <details class="nav-group" data-nav-group="board">
+          <summary class="nav-group-toggle"><span class="nav-group-icon" aria-hidden="true">▥</span><span class="nav-group-label">Directorio</span><span class="nav-chevron" aria-hidden="true"></span></summary>
+          <div class="nav-submenu">
+            <button data-section="billingLab" class="nav-item"><span>🧪</span> AUDITORÍA RAQUEL</button>
+            <button data-section="integrations" class="nav-item"><span>⚙</span> INTEGRACIONES</button>
+            <button data-section="balances" class="nav-item"><span>📊</span> Balances</button>
+          </div>
+        </details>
       </nav>
 
       <div class="sidebar-footer">
@@ -110,6 +124,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=20261215-integrations-002"></script>
+  <script type="module" src="app.js?v=20261215-nav-groups-1"></script>
 </body>
 </html>
