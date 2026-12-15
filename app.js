@@ -143,7 +143,7 @@ function activeStatus(row){
 function openModal(title, html){ $('#modalTitle').textContent=title; $('#modalBody').innerHTML=html; $('#modalBackdrop').classList.remove('hidden'); }
 function closeModal(){ $('#modalBackdrop').classList.add('hidden'); $('#modalBody').innerHTML=''; }
 const registration2027Module=createRegistration2027Module({supabase,content,$,$$:$$,esc,statusBadge,openPaymentProof,openModal,closeModal,toast});
-const controlPanelModule=createControlPanelModule({supabase,content,$,$:$,esc,toast});
+const controlPanelModule=createControlPanelModule({supabase,content,$,$$:$$,esc,toast});
 const integrationsModule=createIntegrationsModule({supabase,content,$,esc,toast});
 const billingLabModule=createBillingLabModule({supabase,content,$,esc,toast,money,openModal,closeModal});
 async function renderRegistration2027(search='',statusFilter='all'){return registration2027Module.render(search,statusFilter);}
@@ -282,12 +282,12 @@ $('#refreshButton').onclick=()=>navigate(activeSection,true);
 async function navigate(section,force=false){
   activeSection=section; destroyCharts();
   if(force){ playerAdminCache=null; paymentAdminCache=null; }
-  $('#mainNav [data-section]').forEach(b=>{
+  $$('#mainNav [data-section]').forEach(b=>{
     const selected=b.dataset.section===section;
     b.classList.toggle('active',selected);
     if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
-  $('#mainNav .nav-group').forEach(group=>{
+  $$('#mainNav .nav-group').forEach(group=>{
     const selected=!!group.querySelector('[data-section].active');
     group.classList.toggle('has-active',selected);
     if(selected)group.open=true;
