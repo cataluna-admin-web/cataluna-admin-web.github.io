@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import Chart from 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/auto/+esm';
 import * as XLSX from 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm';
 import { createRegistration2027Module } from './registration-2027.js?v=20261022-excel-metrics';
-import { createControlPanelModule } from './control-panel.js?v=20261015-1';
+import { createControlPanelModule } from './control-panel.js?v=20261215-nav-groups-1';
 import { createIntegrationsModule } from './integrations.js?v=20261215-002';
 import { createBillingLabModule } from './billing-lab.js?v=20261215-raquel-3';
 
@@ -282,7 +282,16 @@ $('#refreshButton').onclick=()=>navigate(activeSection,true);
 async function navigate(section,force=false){
   activeSection=section; destroyCharts();
   if(force){ playerAdminCache=null; paymentAdminCache=null; }
-  $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.section===section));
+  $('#mainNav [data-section]').forEach(b=>{
+    const selected=b.dataset.section===section;
+    b.classList.toggle('active',selected);
+    if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+  $('#mainNav .nav-group').forEach(group=>{
+    const selected=!!group.querySelector('[data-section].active');
+    group.classList.toggle('has-active',selected);
+    if(selected)group.open=true;
+  });
   titleEl.textContent=sectionTitles[section]||section; eyebrowEl.textContent='CATALUÑA · ADMIN WEB'; loading();
   try{
     if(['players','teams','matches','attendance','citations','users','leagues'].includes(section)){
@@ -320,7 +329,8 @@ async function navigate(section,force=false){
 
 async function renderDashboard(){
   const {data,error}=await supabase.rpc('admin_web_financial_dashboard',{p_months:12});
-  if(error) throw new Error('Falta ejecutar 30_CATALUNA_WEB_GASTOS_BALANCE.sql en Supabase.');
+  if(error) throw new Error(friendlyErrorText(error.message||'No se pudo consultar el Dashboard.'));
+  if(!data||typeof data!=='object'||!data.kpis)throw new Error('Supabase no devolvió los indicadores del Dashboard.');
   const d=data||{}; const k=d.kpis||{};
   content.innerHTML=`
     <div class="hero"><div><h2>Control integral de CATALUÑA</h2><p>Jugadores, cobranzas, gastos y resultado económico en una sola pantalla.</p></div><div class="hero-badge">${new Date().toLocaleDateString('es-AR',{month:'long',year:'numeric'}).toUpperCase()}</div></div>
@@ -352,10 +362,20 @@ async function renderDashboard(){
         <div class="kpi-line"><span>Margen sobre ingresos</span><strong>${Number(k.margin_pct||0).toLocaleString('es-AR',{maximumFractionDigits:1})}%</strong></div>
       </div>
     </div>`;
-  const months=d.monthly||[];
+  const months=Array.isArray(d.monthly)?d.monthly:[];
+  try{
   charts.push(new Chart($('#cashFlowChart'),{type:'bar',data:{labels:months.map(x=>x.label),datasets:[{label:'Ingresos',data:months.map(x=>x.income),backgroundColor:'#E1262C'},{label:'Gastos',data:months.map(x=>x.expenses),backgroundColor:'#E1CADB'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}}));
-  const cats=d.expense_categories||[];
+  const cats=Array.isArray(d.expense_categories)?d.expense_categories:[];
   charts.push(new Chart($('#expenseChart'),{type:'doughnut',data:{labels:cats.map(x=>x.category),datasets:[{data:cats.map(x=>x.amount),backgroundColor:['#5A3686','#8a6aaa','#b497cc','#E1CADB','#302436','#9b6b83','#c6a7b9']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}}));
+  }catch(error){
+    console.warn('DASHBOARD CHART ERROR',error);
+    if(activeSection==='dashboard'){
+      const warning=document.createElement('p');
+      warning.className='section-note';
+      warning.textContent='Los indicadores están disponibles; no se pudieron mostrar todos los gráficos. Probá Actualizar.';
+      content.appendChild(warning);
+    }
+  }
 }
 
 
