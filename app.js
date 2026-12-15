@@ -5,6 +5,7 @@ import { createRegistration2027Module } from './registration-2027.js?v=20261022-
 import { createControlPanelModule } from './control-panel.js?v=20261215-nav-groups-1';
 import { createIntegrationsModule } from './integrations.js?v=20261215-002';
 import { createSeasonPlannerModule } from './season-planner.js?v=20261215-1';
+import { createAppearanceModule } from './appearance.js?v=20261215-1';
 import { createBillingLabModule } from './billing-lab.js?v=20261215-raquel-3';
 
 const SUPABASE_URL = 'https://vhemodjxrtjahnpplsyp.supabase.co';
@@ -26,7 +27,7 @@ let activeSection = 'dashboard';
 let charts = [];
 let profile = null;
 let webAccess = null;
-const restrictedSections=new Set(['dashboard','controlPanel','billingLab','integrations','balances','seasonPlanner']);
+const restrictedSections=new Set(['dashboard','controlPanel','billingLab','integrations','balances','seasonPlanner','appearance']);
 let catalogs = { teams: [], leagues: [], coaches: [] };
 let playerFilters = { team:'all', status:'all', injury:'all', debt:'all' };
 let playerAdminCache = null;
@@ -38,7 +39,7 @@ const sectionTitles = {
   dashboard:'Dashboard', players:'Jugadores', teams:'Equipos', matches:'Partidos',
   attendance:'Asistencia', citations:'Citaciones', commitment:'Compromiso', users:'Usuarios',
   leagues:'Ligas', news:'Novedades', sponsors:'Sponsors', benefits:'Beneficios',
-  controlPanel:'Panel de control', registration2027:'Preinscripción 2027', payments:'Pagos', concepts:'Conceptos', billingLab:'Auditoría Raquel', integrations:'Integraciones', expenses:'Gastos', balances:'Balances', seasonPlanner:'Cambio de temporada', files:'Archivos'
+  controlPanel:'Panel de control', registration2027:'Preinscripción 2027', payments:'Pagos', concepts:'Conceptos', billingLab:'Auditoría Raquel', integrations:'Integraciones', expenses:'Gastos', balances:'Balances', seasonPlanner:'Cambio de temporada', appearance:'Apariencia de la app', files:'Archivos'
 };
 
 function friendlyErrorText(message) {
@@ -149,6 +150,7 @@ const registration2027Module=createRegistration2027Module({supabase,content,$,$$
 const controlPanelModule=createControlPanelModule({supabase,content,$,$$:$$,esc,toast});
 const integrationsModule=createIntegrationsModule({supabase,content,$,esc,toast});
 const seasonPlannerModule=createSeasonPlannerModule({supabase,content,$,$$:$$,esc,toast,XLSX,openModal,closeModal});
+const appearanceModule=createAppearanceModule({supabase,content,$,$$:$$,esc,toast});
 const billingLabModule=createBillingLabModule({supabase,content,$,esc,toast,money,openModal,closeModal});
 async function renderRegistration2027(search='',statusFilter='all'){return registration2027Module.render(search,statusFilter);}
 $('#modalClose').onclick=closeModal;
@@ -347,6 +349,7 @@ async function navigate(section,force=false){
       billingLab:()=>billingLabModule.render(),
       integrations:()=>integrationsModule.render(),
       seasonPlanner:()=>seasonPlannerModule.render(),
+      appearance:()=>appearanceModule.render(),
       expenses:renderExpenses,
       balances:renderBalances,
       files:renderFiles
