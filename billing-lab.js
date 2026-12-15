@@ -204,9 +204,24 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
     }catch(e){if(status)status.textContent='Error: '+(e?.message||String(e));toast(e?.message||String(e),'error');}
     finally{raquelSending=false;buttons.forEach(b=>b.disabled=false);}
   }
+  async function runEligibilityAudit(){
+    const button=$('#raquelRunEligibility'), output=$('#raquelEligibilityResults');
+    if(!button||button.disabled)return;
+    button.disabled=true;
+    output.textContent='Ejecutando pruebas SQL aisladas con MESSI PRUEBA...';
+    try{
+      const {data,error}=await supabase.rpc('admin_raquel_test_eligibility');
+      if(error)throw error;
+      const cases=Array.isArray(data?.cases)?data.cases:[];
+      const names={future_not_debt:'Cuotas futuras sin deuda',first_month_enabled:'Una cuota vencida no inhabilita',still_one_before_second_due:'Previo al segundo vencimiento',second_month_blocks:'Segunda cuota inhabilita',two_month_override_denied:'Bloqueo de autorización con dos cuotas',parent_override_denied:'Adulto responsable no puede autorizar',pending_proof_not_payment:'Comprobante pendiente no cancela deuda',one_left_stays_blocked:'Queda una cuota: sigue inhabilitado',admin_exception:'Autorización administrativa',exception_audited:'Registro de autorización',exception_persists:'Excepción se mantiene',new_second_month_reblocks:'Nuevo vencimiento vuelve a bloquear',one_left_again_stays_blocked:'Pago parcial de deuda no rehabilita',full_clear_auto_enabled:'Rehabilitación automática con saldo cero',extra_alone_not_block:'Extraordinario no inicia bloqueo',one_month_plus_extra_not_block:'Una cuota más extraordinario no inicia bloqueo',two_months_plus_extra_blocks:'Dos cuotas más extraordinario bloquean',one_month_plus_extra_no_exception:'Excepción no disponible con deuda extra',extra_prevents_exception:'Servidor rechaza excepción con deuda extra',extra_debt_keeps_existing_block:'Deuda extra pendiente mantiene bloqueo previo',all_overdue_cleared:'Cancelación de toda deuda vencida',injury_not_block:'Lesión no inhabilita',only_actual_transitions_logged:'Historial de transiciones',execution_blocker:'Error de ejecución'};
+      output.innerHTML='<p><strong>'+Number(data?.passed||0)+'/'+Number(data?.total||0)+' aprobadas</strong> · '+Number(data?.failed||0)+' fallidas</p><p class="muted">ID: '+esc(data?.run_id||'')+'</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Prueba</th><th>Resultado</th></tr></thead><tbody>'+cases.map(t=>'<tr><td>'+esc(names[String(t.case_key||'').replace(/^eligibility_/,'')]||t.case_key)+'</td><td>'+ (t.outcome==='passed'?'APROBADA':'FALLIDA') + (t.outcome==='passed'?'':'<br><small>'+esc(JSON.stringify(t.evidence||{}))+'</small>')+'</td></tr>').join('')+'</tbody></table></div>';
+    }catch(e){output.textContent='Error: '+(e?.message||String(e));toast(e?.message||String(e),'error');}
+    finally{if(button.isConnected)button.disabled=false;}
+  }
   function render(){
     const s=load();
     content.innerHTML=
+      '<div class="card" style="margin-bottom:18px"><h3>AUDITORÍA RAQUEL · Habilitaciones</h3><p>Ejecuta las 23 pruebas SQL del servidor con Messi Prueba: dos cuotas, excepción administrativa y rehabilitación automática. Sin modificar jugadores reales ni enviar correos.</p><button class="btn primary" id="raquelRunEligibility">EJECUTAR PRUEBAS DE HABILITACIÓN</button><div id="raquelEligibilityResults" role="status" aria-live="polite" style="margin-top:12px"></div></div>'+
       '<div class="card" style="margin-bottom:18px"><h3>AUDITORÍA RAQUEL · Correo financiero real</h3><p>MESSI PRUEBA · EQUIPO PRUEBA · Único destinatario: '+esc(RAQUEL_EMAIL)+'</p><p>Usa el diseño y PDF del servicio financiero. No procesa la cola real. Aceptación de Brevo no equivale a recepción en Gmail.</p><div class="form-actions lab-action-stack"><button class="btn light" data-raquel-mail="debt_due" data-action="preview">GENERAR AVISO SIN ENVIAR</button><button class="btn light" data-raquel-mail="payment_registered" data-action="preview">GENERAR PDF SIN ENVIAR</button><button class="btn primary" data-raquel-mail="debt_due" data-action="send">ENVIAR AVISO DE PRUEBA</button><button class="btn primary" data-raquel-mail="payment_registered" data-action="send">ENVIAR COMPROBANTE PDF</button></div><p id="raquelMailStatus" role="status" aria-live="polite">Listo para iniciar una prueba manual.</p></div>'+
       '<div class="lab-safety-banner"><div class="lab-safety-icon">🧪</div><div><strong>SIMULACIÓN LOCAL DE COBRANZAS</strong>'+
       '<div>Los movimientos de esta sección se simulan en el navegador; no constituyen pruebas del motor financiero del servidor. Los envíos de prueba se limitan al correo autorizado.</div></div>'+
@@ -243,6 +258,7 @@ export function createBillingLabModule({supabase,content,$,esc,toast,money,openM
       '<div class="lab-event-list">'+(s.events.length?s.events.map(e=>'<div class="lab-event '+esc(e.type)+'"><span class="lab-event-dot"></span><div><strong>'+esc(e.text)+'</strong><small>'+esc(e.at)+'</small></div></div>').join(''):'<div class="empty">Sin simulaciones todavía.</div>')+'</div></div></div>'+
       '<div class="card lab-production-note" style="margin-top:18px"><h3>Producción separada del laboratorio</h3><p>Los procesos reales mantienen su configuración. Esta pantalla no ejecuta inhabilitaciones ni pagos reales. La simulación local no demuestra que exista una automatización de morosidad en producción.</p></div>';
 
+    $('#raquelRunEligibility').onclick=runEligibilityAudit;
     document.querySelectorAll('[data-raquel-mail]').forEach(b=>{b.onclick=()=>raquelMail(b.dataset.raquelMail,b.dataset.action);});
     $('#labConfig').onsubmit=e=>{
       e.preventDefault();const f=new FormData(e.currentTarget);
