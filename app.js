@@ -3,7 +3,7 @@ import Chart from 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/auto/+esm';
 import * as XLSX from 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm';
 import { createRegistration2027Module } from './registration-2027.js?v=20261022-excel-metrics';
 import { createControlPanelModule } from './control-panel.js?v=20261015-1';
-import { createBillingLabModule } from './billing-lab.js?v=20261215-raquel-2';
+import { createBillingLabModule } from './billing-lab.js?v=20261215-raquel-3';
 
 const SUPABASE_URL = 'https://vhemodjxrtjahnpplsyp.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wIPCLQsZsHeJW1aNpEOabw_JMxkYzLM';
@@ -56,6 +56,9 @@ function friendlyErrorText(message) {
     return 'No pudimos comunicarnos con el servidor. Revisá tu conexión e intentá nuevamente.';
   }
 
+  if(lower.includes('eligibility_managed_by_finance')) return 'La habilitación se gestiona por deuda desde Cuenta o Pagos. No se puede cambiar manualmente.';
+  if(lower.includes('eligibility_policy_not_active')) return 'La nueva política de habilitación todavía no está activa.';
+  if(lower.includes('eligibility_exception_not_allowed')) return 'Solo se puede autorizar excepcionalmente cuando queda una única cuota vencida y ninguna otra deuda vencida.';
   if (lower.includes('not_authorized')) {
     return 'Tu usuario no está autorizado para realizar esta acción.';
   }
@@ -774,7 +777,7 @@ async function editPlayer(row=null){
       <option value="masculino" ${row?.gender==='masculino'?'selected':''}>Masculino</option>
       <option value="otro" ${row?.gender==='otro'?'selected':''}>Otro</option>
     </select></label>
-    <label>Estado<select name="is_enabled" ${(financePolicyActive||!financePolicyKnown)?'disabled':''}>
+    <label>Estado<select name="is_enabled" ${(!row||financePolicyActive||!financePolicyKnown)?'disabled':''}>
       <option value="true" ${row?.is_enabled!==false?'selected':''}>Habilitado</option>
       <option value="false" ${row?.is_enabled===false?'selected':''}>No habilitado</option>
     </select></label>
@@ -810,7 +813,7 @@ async function editPlayer(row=null){
       dni,
       birth_date:fd.get('birth_date'),
       gender:fd.get('gender'),
-      ...((!row||(!financePolicyActive&&financePolicyKnown))?{is_enabled:fd.get('is_enabled')==='true'}:{}),
+      ...(!row?{is_enabled:true}:(!financePolicyActive&&financePolicyKnown)?{is_enabled:fd.get('is_enabled')==='true'}:{}),
       is_injured:form.is_injured.checked,
       status:'activo'
     };
