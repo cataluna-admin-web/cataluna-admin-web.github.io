@@ -193,6 +193,8 @@ function startHourlyAdminRefresh(){
     if(document.hidden) return;
     if(appView.classList.contains('hidden')) return;
     if(!$('#modalBackdrop').classList.contains('hidden')) return;
+    // Do not interrupt a person currently typing in a search box.
+    if(document.activeElement?.matches('#playerSearch,#paySearch')) return;
 
     try{
       playerAdminCache=null;
@@ -280,6 +282,7 @@ async function loadCatalogs(){
 $('#mainNav').addEventListener('click',e=>{ const b=e.target.closest('[data-section]'); if(b) navigate(b.dataset.section); });
 $('#refreshButton').onclick=()=>navigate(activeSection,true);
 async function navigate(section,force=false){
+  const currentSearch=section===activeSection&&force?($('#'+(section==='players'?'playerSearch':section==='payments'?'paySearch':'noSearch'))?.value||''):'';
   activeSection=section; destroyCharts();
   if(force){ playerAdminCache=null; paymentAdminCache=null; }
   $$('#mainNav [data-section]').forEach(b=>{
@@ -300,7 +303,7 @@ async function navigate(section,force=false){
 
     const fn={
       dashboard:renderDashboard,
-      players:()=>renderPlayers('',force),
+      players:()=>renderPlayers(currentSearch,force),
       teams:renderTeams,
       matches:renderMatches,
       attendance:renderAttendance,
@@ -313,7 +316,7 @@ async function navigate(section,force=false){
       benefits:renderBenefits,
       controlPanel:()=>controlPanelModule.render(),
       registration2027:renderRegistration2027,
-      payments:renderPayments,
+      payments:()=>renderPayments(currentSearch,force),
       concepts:renderConcepts,
       billingLab:()=>billingLabModule.render(),
       integrations:()=>integrationsModule.render(),
@@ -673,6 +676,21 @@ async function renderPlayers(search='',force=false){
     return String(a.first_name||'').localeCompare(String(b.first_name||''),'es',{sensitivity:'base'});
   });
 
+  const filterCount=playerFiltersActiveCount();
+
+  content.innerHTML=`
+    <div class="toolbar">
+      <input id="playerSearch" class="grow" placeholder="Buscar por DNI, apellido, nombre o equipo" value="${esc(search)}">
+      <button class="btn light" id="openPlayerFilters">⚙ Filtrar${filterCount? ` (${filterCount})`:''}</button>
+      <button class="btn light" id="exportPlayers">📊 EXPORTAR EXCEL</button>
+      <button class="btn primary" id="newPlayer">+ Nuevo jugador</button>
+    </div>
+    <div id="playerSearchResults"></div>
+  `;
+  const searchInput=$('#playerSearch');
+  const resultsEl=$('#playerSearchResults');
+
+  function updateResults(search){
   const q=String(search||'').trim().toLowerCase();
   const disabledCount=sorted.filter(r=>r.is_enabled===false).length;
   const noTeamCount=sorted.filter(r=>(teamMap.get(String(r.id))||[]).length===0).length;
@@ -701,15 +719,8 @@ async function renderPlayers(search='',force=false){
     return haystack.includes(q);
   });
 
-  const filterCount=playerFiltersActiveCount();
 
-  content.innerHTML=`
-    <div class="toolbar">
-      <input id="playerSearch" class="grow" placeholder="Buscar por DNI, apellido, nombre o equipo" value="${esc(search)}">
-      <button class="btn light" id="openPlayerFilters">⚙ Filtrar${filterCount? ` (${filterCount})`:''}</button>
-      <button class="btn light" id="exportPlayers">📊 EXPORTAR EXCEL</button>
-      <button class="btn primary" id="newPlayer">+ Nuevo jugador</button>
-    </div>
+  resultsEl.innerHTML=`
 
     <div class="metrics">
       <div class="metric player-metric" data-filter="all" style="cursor:pointer"><div class="label">Total</div><div class="value">${Number(payload?.total_count||sorted.length)}</div><div class="sub">Todos los jugadores</div></div>
@@ -747,16 +758,6 @@ async function renderPlayers(search='',force=false){
       </tbody>
     </table></div>
   `;
-
-  let timer;
-  $('#playerSearch').oninput=e=>{
-    clearTimeout(timer);
-    timer=setTimeout(()=>renderPlayers(e.target.value.trim()),300);
-  };
-  $('#openPlayerFilters').onclick=()=>openPlayerFilters($('#playerSearch').value.trim());
-  $('#exportPlayers').onclick=()=>exportPlayersExcel(sorted,teamMap,debtMap);
-  $('#newPlayer').onclick=()=>editPlayer();
-
   $$('.player-metric').forEach(card=>card.onclick=async()=>{
     const type=card.dataset.filter||'all';
     if(type==='all') playerFilters={team:'all',status:'all',injury:'all',debt:'all'};
@@ -774,6 +775,14 @@ async function renderPlayers(search='',force=false){
     e.stopPropagation();
     openPlayerAccount(rows.find(r=>String(r.id)===String(b.dataset.id)));
   });
+  }
+
+  searchInput.addEventListener('input',()=>updateResults(searchInput.value));
+  $('#openPlayerFilters').onclick=()=>openPlayerFilters($('#playerSearch').value.trim());
+  $('#exportPlayers').onclick=()=>exportPlayersExcel(sorted,teamMap,debtMap);
+  $('#newPlayer').onclick=()=>editPlayer();
+
+  updateResults(searchInput.value);
 }
 
 async function editPlayer(row=null){
@@ -1972,6 +1981,19 @@ async function renderPayments(search='',force=false){
     return String(a.first_name||'').localeCompare(String(b.first_name||''),'es',{sensitivity:'base'});
   });
 
+  const activeFilters=Object.values(paymentFilters).filter(v=>v!=='all').length;
+
+  content.innerHTML=`
+    <div class="toolbar">
+      <input id="paySearch" class="grow" placeholder="Buscar por DNI, apellido, nombre, equipo o actividad" value="${esc(search)}">
+      <button id="payFilterBtn" class="btn light">⚙ Filtrar${activeFilters?` (${activeFilters})`:''}</button>
+    </div>
+    <div id="paymentSearchResults"></div>
+  `;
+  const searchInput=$('#paySearch');
+  const resultsEl=$('#paymentSearchResults');
+
+  function updateResults(search){
   const q=String(search||'').trim().toLowerCase();
 
   const rows=sorted.filter(row=>{
@@ -2003,13 +2025,8 @@ async function renderPayments(search='',force=false){
     return haystack.includes(q);
   });
 
-  const activeFilters=Object.values(paymentFilters).filter(v=>v!=='all').length;
 
-  content.innerHTML=`
-    <div class="toolbar">
-      <input id="paySearch" class="grow" placeholder="Buscar por DNI, apellido, nombre, equipo o actividad" value="${esc(search)}">
-      <button id="payFilterBtn" class="btn light">⚙ Filtrar${activeFilters?` (${activeFilters})`:''}</button>
-    </div>
+  resultsEl.innerHTML=`
 
     <div style="margin:0 0 12px;color:#666;font-weight:700">Mostrando ${rows.length} de ${sorted.length} jugadores</div>
 
@@ -2061,20 +2078,18 @@ async function renderPayments(search='',force=false){
       </table>
     </div>
   `;
-
-  let timer;
-  $('#paySearch').oninput=e=>{
-    clearTimeout(timer);
-    timer=setTimeout(()=>renderPayments(e.target.value.trim()),300);
-  };
-  $('#payFilterBtn').onclick=()=>openPaymentFilters($('#paySearch').value.trim());
-
   const findRow=id=>rows.find(r=>String(r.id)===String(id));
   $$('.debt-link').forEach(b=>b.onclick=()=>openDebtDetail(findRow(b.dataset.id)));
   $$('.pay-notification').forEach(b=>b.onclick=()=>openPaymentNotification(findRow(b.dataset.id)));
   $$('.pay-account').forEach(b=>b.onclick=()=>openPlayerAccount(findRow(b.dataset.id)));
   $$('.pay-new').forEach(b=>b.onclick=()=>openPaymentEntry(findRow(b.dataset.id)));
   $$('.pay-review').forEach(b=>b.onclick=()=>openPaymentReview(findRow(b.dataset.id)));
+  }
+
+  searchInput.addEventListener('input',()=>updateResults(searchInput.value));
+  $('#payFilterBtn').onclick=()=>openPaymentFilters($('#paySearch').value.trim());
+
+  updateResults(searchInput.value);
 }
 
 async function openPaymentEntry(row){
