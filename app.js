@@ -3,6 +3,7 @@ import Chart from 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/auto/+esm';
 import * as XLSX from 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm';
 import { createRegistration2027Module } from './registration-2027.js?v=20261022-excel-metrics';
 import { createControlPanelModule } from './control-panel.js?v=20261015-1';
+import { createIntegrationsModule } from './integrations.js?v=20261215-001';
 import { createBillingLabModule } from './billing-lab.js?v=20261215-raquel-3';
 
 const SUPABASE_URL = 'https://vhemodjxrtjahnpplsyp.supabase.co';
@@ -34,7 +35,7 @@ const sectionTitles = {
   dashboard:'Dashboard', players:'Jugadores', teams:'Equipos', matches:'Partidos',
   attendance:'Asistencia', citations:'Citaciones', commitment:'Compromiso', users:'Usuarios',
   leagues:'Ligas', news:'Novedades', sponsors:'Sponsors', benefits:'Beneficios',
-  controlPanel:'Panel de control', registration2027:'Preinscripción 2027', payments:'Pagos', concepts:'Conceptos', billingLab:'Lab cobranzas', expenses:'Gastos', balances:'Balances', files:'Archivos'
+  controlPanel:'Panel de control', registration2027:'Preinscripción 2027', payments:'Pagos', concepts:'Conceptos', billingLab:'Auditoría Raquel', integrations:'Integraciones', expenses:'Gastos', balances:'Balances', files:'Archivos'
 };
 
 function friendlyErrorText(message) {
@@ -143,6 +144,7 @@ function openModal(title, html){ $('#modalTitle').textContent=title; $('#modalBo
 function closeModal(){ $('#modalBackdrop').classList.add('hidden'); $('#modalBody').innerHTML=''; }
 const registration2027Module=createRegistration2027Module({supabase,content,$,$$:$$,esc,statusBadge,openPaymentProof,openModal,closeModal,toast});
 const controlPanelModule=createControlPanelModule({supabase,content,$,$:$,esc,toast});
+const integrationsModule=createIntegrationsModule({supabase,content,$,esc,toast});
 const billingLabModule=createBillingLabModule({supabase,content,$,esc,toast,money,openModal,closeModal});
 async function renderRegistration2027(search='',statusFilter='all'){return registration2027Module.render(search,statusFilter);}
 $('#modalClose').onclick=closeModal;
@@ -305,6 +307,7 @@ async function navigate(section,force=false){
       payments:renderPayments,
       concepts:renderConcepts,
       billingLab:()=>billingLabModule.render(),
+      integrations:()=>integrationsModule.render(),
       expenses:renderExpenses,
       balances:renderBalances,
       files:renderFiles
