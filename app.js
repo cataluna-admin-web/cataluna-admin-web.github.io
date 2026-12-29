@@ -2218,7 +2218,7 @@ async function openPaymentEntry(row){
   const sel=form.source;
 
   const sync=()=>{
-    const method=form.method.value;
+    const method=form.elements.method.value;
     for(const o of sel.options){
       const [type,id]=o.value.split(':');
       if(type==='charge'){
@@ -2235,7 +2235,7 @@ async function openPaymentEntry(row){
   };
 
   sel.onchange=sync;
-  form.method.onchange=sync;
+  form.elements.method.onchange=sync;
   sync();
 
   form.onsubmit=async e=>{
@@ -2267,7 +2267,7 @@ async function openPaymentEntry(row){
       if(activeSection==='payments') await renderPayments('',true);
     }catch(ex){
       console.error('RECORD PAYMENT ERROR:',ex);
-      toast(ex?.message||'No pudimos registrar el pago.','error');
+      toast(({payment_must_match_full_method_amount:'El importe cambió o no coincide con el total del medio seleccionado. Volvé a abrir el pago.',payment_already_pending:'Hay un comprobante pendiente de revisión para este concepto.',charge_balance_changed:'El saldo cambió. Volvé a consultar la cuenta.'}[ex?.message])||ex?.message||'No pudimos registrar el pago.','error');
     }finally{
       if(btn?.isConnected){
         btn.disabled=false;
