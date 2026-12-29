@@ -3,7 +3,7 @@ import Chart from 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/auto/+esm';
 import * as XLSX from 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm';
 import { createRegistration2027Module } from './registration-2027.js?v=20261022-excel-metrics';
 import { createControlPanelModule } from './control-panel.js?v=20261215-nav-groups-1';
-import { createIntegrationsModule } from './integrations.js?v=20261229-central';
+import { createIntegrationsModule } from './integrations.js?v=20261229-tarifas';
 import { createSeasonPlannerModule } from './season-planner.js?v=20261215-1';
 import { createAppearanceModule } from './appearance.js?v=20261215-1';
 import { createBillingLabModule } from './billing-lab.js?v=20261215-raquel-3';
@@ -2184,7 +2184,7 @@ async function openPaymentEntry(row){
     <form id="paymentForm" class="form-grid">
       <label class="span-2">Concepto
         <select name="source" required>
-          ${charges.length?`<optgroup label="Cuotas / conceptos pendientes">${charges.map(c=>`<option value="charge:${c.id}" data-amount="${c.balance}">${c.is_overdue?'DEUDA · ':'PRÓXIMO · '}${esc(c.concept)} · ${money(c.balance)}</option>`).join('')}</optgroup>`:''}
+          ${charges.length?`<optgroup label="Cuotas / conceptos pendientes">${charges.map(c=>`<option value="charge:${c.id}" data-amount="${c.balance}" data-name="${esc((c.is_overdue?'DEUDA · ':'PRÓXIMO · ')+c.concept)}">${c.is_overdue?'DEUDA · ':'PRÓXIMO · '}${esc(c.concept)} · ${money(c.balance)}</option>`).join('')}</optgroup>`:''}
           ${extras.length?`<optgroup label="Otros conceptos">${extras.map(c=>`<option value="extra:${c.id}" data-amount="${c.default_amount}">${esc(c.name)} · ${money(c.default_amount)}</option>`).join('')}</optgroup>`:''}
         </select>
       </label>
@@ -2218,11 +2218,24 @@ async function openPaymentEntry(row){
   const sel=form.source;
 
   const sync=()=>{
+    const method=form.method.value;
+    for(const o of sel.options){
+      const [type,id]=o.value.split(':');
+      if(type==='charge'){
+        const c=charges.find(x=>String(x.id)===id);
+        if(c){
+          const amount=Number(c.method_quotes?.[method]?.net_amount??c.balance);
+          o.dataset.amount=String(amount);
+          o.textContent=o.dataset.name+' · '+money(amount);
+        }
+      }
+    }
     const o=sel.selectedOptions[0];
-    if(o) form.amount.value=o.dataset.amount||'';
+    if(o){form.amount.value=o.dataset.amount||'';form.amount.readOnly=o.value.startsWith('charge:');}
   };
 
   sel.onchange=sync;
+  form.method.onchange=sync;
   sync();
 
   form.onsubmit=async e=>{
